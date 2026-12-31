@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meu Vade">
+<title>Meu Vade</title>
+<style>
+:root{--bg:#f6f8f7;--card:#fff;--tx:#1d2a28;--mu:#6b7a77;--ac:#0f766e;--ac2:#e3f2ef;--ln:#e1e7e5}
+@media(prefers-color-scheme:dark){:root{--bg:#101615;--card:#19211f;--tx:#e6eeec;--mu:#93a39f;--ac:#2dd4bf;--ac2:#16332f;--ln:#29332f}}
+:root[data-theme=dark]{--bg:#101615;--card:#19211f;--tx:#e6eeec;--mu:#93a39f;--ac:#2dd4bf;--ac2:#16332f;--ln:#29332f}
+:root[data-theme=light]{--bg:#f6f8f7;--card:#fff;--tx:#1d2a28;--mu:#6b7a77;--ac:#0f766e;--ac2:#e3f2ef;--ln:#e1e7e5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 -apple-system,system-ui,sans-serif}
+main{max-width:800px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 18px 110px}
+h1{font-size:24px;margin:0 0 14px;color:var(--ac)}h2{font-size:18px;margin:22px 0 10px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:9px 14px;cursor:pointer}
+button.p{background:var(--ac);border-color:var(--ac);color:var(--bg);font-weight:600}
+input,select,textarea{width:100%;background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:10px;margin:0 0 10px}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:13px 15px;margin:0 0 9px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px}.grid .card{margin:0}
+.mu{color:var(--mu);font-size:14px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:4px;background:var(--card);border-top:1px solid var(--ln);padding:8px 6px calc(8px + env(safe-area-inset-bottom));z-index:3}
+nav button{border:0;flex:1;max-width:130px;font-size:13px;padding:8px 2px}nav button.on{background:var(--ac2);color:var(--ac);font-weight:700}
+.top{position:sticky;top:0;background:var(--bg);padding:10px 0;display:flex;gap:8px;align-items:center;z-index:2;border-bottom:1px solid var(--ln)}
+.top b{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.art{margin:18px 0;scroll-margin-top:70px}.par{margin:6px 0;padding:2px 5px;border-radius:6px;cursor:pointer}
+.h{text-align:center;font-weight:700;margin:14px 0}
+.c1{background:#fde68a80}.c2{background:#86efac66}.c3{background:#f9a8d466}.sel{outline:2px solid var(--ac)}
+.note{border-left:3px solid var(--ac);padding:4px 10px;margin:6px 0;font-size:14px;white-space:pre-wrap}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:78vh;overflow:auto;background:var(--card);border-top:2px solid var(--ac);border-radius:18px 18px 0 0;padding:16px 18px calc(20px + env(safe-area-inset-bottom));z-index:5;box-shadow:0 -8px 30px #0004}
+.sheet>div{max-width:760px;margin:0 auto}
+.nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:7px}.nums button{padding:8px 2px}
+.ans{white-space:pre-wrap}.opt{display:block;width:100%;text-align:left;margin:7px 0}.ok{border-color:#16a34a;background:#16a34a30}.no{border-color:#dc2626;background:#dc262630}
+#go{width:auto;flex:1;margin:0}
+</style></head><body>
+<main id="m"><p class="mu">Carregando…</p></main>
+<div id="s" class="sheet" hidden><div id="sb"></div></div>
+<nav id="nav"></nav>
+<input id="file" type="file" accept=".pdf,.txt,application/pdf,text/plain" hidden>
+<script src="pdf.worker.min.js"></script>
+<script src="pdf.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const DAY=864e5,today=()=>new Date().setHours(0,0,0,0),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+let meta={laws:[],recent:[]},errs={list:[]},marks={},texts={},view='home',cur=null,chat=[];
+let idb;
+const openDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('meuvade',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const tx=(mode,f)=>new Promise((ok,no)=>{const t=idb.transaction('kv',mode),r=f(t.objectStore('kv'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
+async function load(k,d){return await tx('readonly',o=>o.get(k))??d}
+function save(k,v){const c=structuredClone(v);return tx('readwrite',o=>o.put(c,k)).catch(()=>warn('Não consegui salvar. Veja se há espaço no iPad.'))}
+function warn(t){open_(`<p>${esc(t)}</p><button data-a="close">Fechar</button>`)}
+function open_(h){$('#sb').innerHTML=h;$('#s').hidden=false;$('#s').scrollTop=0}
+function close_(){$('#s').hidden=true;document.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'))}
+
+/* importar e separar artigos */
+const START=/^(Art\.?\s*\d|§|Parágrafo único|[IVXLC]+\s*[-–—]\s|[a-z]\)\s|LIVRO\b|TÍTULO\b|CAPÍTULO\b|Seção\b|SEÇÃO\b|Subseção\b|SUBSEÇÃO\b|PARTE\b)/;
+const HEAD=/^(LIVRO|TÍTULO|CAPÍTULO|Seção|SEÇÃO|Subseção|SUBSEÇÃO|PARTE)\b/;
+function clean(raw){const out=[];let head=false;for(let l of raw.split(/\r?\n/)){l=l.replace(/\s+/g,' ').trim();
+ if(!l||/https?:\/\/|^\d+\s*(\/|de)\s*\d+$|^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}/.test(l))continue;
+ const st=START.test(l);if(st||!out.length||head&&!/[a-zà-ú]{3}.*[.;:]$/.test(out.at(-1))&&out.at(-1).length<30){if(!st&&head&&out.length)out[out.length-1]+=' — '+l;else out.push(l);head=HEAD.test(l)}
+ else out[out.length-1]+=' '+l}return out}
+function parse(pars){const arts=[{k:'Início',p:[]}];pars.forEach((t,i)=>{const m=t.match(/^Art\.?\s*(\d+(?:\.\d{3})*)\s*(?:[ºo°](?![a-z]))?\s*(-\s?[A-Z]\b)?/);
+ if(m)arts.push({k:m[1].replace(/\./g,'')+(m[2]?m[2].replace(/\s/g,''):''),p:[]});arts.at(-1).p.push([i,t])});
+ const seen={};return arts.filter(a=>a.p.length).map(a=>{seen[a.k]=(seen[a.k]||0)+1;a.id=seen[a.k]>1?a.k+'~'+seen[a.k]:a.k;return a})}
+async function readFile(f){if(!/pdf/i.test(f.type+f.name))return f.text();
+ const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let out='';
+ for(let n=1;n<=pdf.numPages;n++){open_(`<p>Lendo o PDF: página ${n} de ${pdf.numPages}…</p>`);const c=await(await pdf.getPage(n)).getTextContent();
+  let y=null;for(const it of c.items){if(y!==null&&Math.abs(it.transform[5]-y)>3)out+='\n';out+=it.str;y=it.transform[5]}out+='\n'}
+ return out}
+async function addLaw(name,cat,raw){const pars=clean(raw);if(pars.length<2)return warn('Não achei texto. Se o PDF for uma foto escaneada, cole o texto.');
+ open_('<p>Salvando…</p>');const id=uid();let chunks=[[]],size=0;for(const p of pars){if(size+p.length>30000){chunks.push([]);size=0}chunks.at(-1).push(p);size+=p.length+4}
+ for(let i=0;i<chunks.length;i++)await save('t_'+id+'_'+i,chunks[i]);
+ texts[id]=parse(pars);meta.laws.push({id,name,cat,n:chunks.length,arts:texts[id].length-1});await save('meta',meta);close_();openLaw(id)}
+async function getLaw(id){if(!texts[id]){const l=meta.laws.find(x=>x.id===id);let p=[];for(let i=0;i<l.n;i++)p=p.concat(await load('t_'+id+'_'+i,[]));texts[id]=parse(p)}
+ marks[id]??=await load('m_'+id,{hl:{},note:{},fav:{}});return texts[id]}
+
+/* telas */
+const TABS=[['home','🏠 Início'],['quiz','🎓 Questões'],['search','🔍 Busca'],['ai','✨ IA'],['folders','🗂️ Pastas']];
+function go(v){view=v;cur=null;close_();render();scrollTo(0,0)}
+const due=()=>errs.list.filter(e=>e.due!==null&&e.due<=today());
+const lawName=id=>meta.laws.find(l=>l.id===id)?.name||'';
+function render(){$('#nav').innerHTML=TABS.map(([v,t])=>`<button data-a="tab" data-v="${v}" class="${view===v?'on':''}">${t}</button>`).join('');
+ const m=$('#m');
+ if(view==='home'){const cats=[...new Set(meta.laws.map(l=>l.cat))];
+  m.innerHTML=`<h1>Meu Vade</h1>
+  ${due().length?`<button class="card" data-a="review">🔁 <b>${due().length}</b> erro(s) para revisar hoje</button>`:''}
+  ${meta.recent.length?'<h2>Últimos acessos</h2><div class="grid">'+meta.recent.map(r=>`<button class="card" data-a="law" data-id="${r.id}" data-art="${esc(r.art)}">${esc(lawName(r.id))}<div class="mu">Art. ${esc(r.art)}</div></button>`).join('')+'</div>':''}
+  ${cats.map(c=>`<h2>${esc(c)}</h2><div class="grid">${meta.laws.filter(l=>l.cat===c).map(l=>`<button class="card" data-a="law" data-id="${l.id}"><b>${esc(l.name)}</b><div class="mu">${l.arts} artigos</div></button>`).join('')}</div>`).join('')}
+  ${meta.laws.length?'':'<p>Nenhuma lei ainda. Comece importando o PDF da Lei 6.015.</p>'}
+  <div class="row"><button class="p" data-a="add">+ Adicionar lei</button><button data-a="config">⚙️ Chave da IA e backup</button></div>`}
+ if(view==='search'){m.innerHTML='<h1>Busca</h1><input id="q" placeholder="Palavra ou número, ex.: 109 ou retificação"><button class="p" data-a="find">Buscar</button><div id="res"></div>'}
+ if(view==='quiz'){m.innerHTML=`<h1>Questões</h1>${meta.laws.length?`<p class="mu">A IA cria uma questão a partir do texto da lei importada. Confira sempre o artigo.</p><select id="ql">${meta.laws.map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><input id="qa" placeholder="Artigo (vazio = sorteado)"><button class="p" data-a="quiz">Gerar questão</button>`:'<p>Adicione uma lei no Início primeiro.</p>'}<div id="qz"></div>`}
+ if(view==='ai'){m.innerHTML=`<h1>Assistente</h1><p class="mu">A IA pode errar. Confirme no texto oficial.</p>${chat.map(c=>`<div class="card ans">${c.role==='user'?'<b>Você: </b>':''}${esc(c.content)}</div>`).join('')}<div id="live"></div><textarea id="ask" rows="3" placeholder="Sua dúvida"></textarea><button class="p" data-a="ask">Perguntar</button>`}
+ if(view==='folders'){m.innerHTML=`<h1>Pastas</h1><h2>Caderno de erros</h2>${errs.list.map(e=>`<div class="card"><b>${esc(e.ref)}</b><div>${esc(e.q)}</div><div class="note">${esc(e.why)}</div><div class="mu">${e.due===null?'Revisões concluídas':'Revisar em '+new Date(e.due).toLocaleDateString('pt-BR')}</div><button data-a="delerr" data-id="${e.id}">Apagar</button></div>`).join('')||'<p class="mu">Nenhum erro anotado.</p>'}<button data-a="newerr">+ Anotar erro</button>
+  <h2>Favoritos, anotações e marcações</h2><div id="fav"><p class="mu">Carregando…</p></div>`;fillFav()}}
+async function fillFav(){let h='';for(const l of meta.laws){await getLaw(l.id);const k=marks[l.id];for(const a of texts[l.id]){const f=k.fav[a.id],n=k.note[a.id],hl=a.p.some(([i])=>k.hl[i]);
+ if(f||n||hl)h+=`<button class="card" data-a="law" data-id="${l.id}" data-art="${esc(a.id)}">${f?'⭐ ':''}<b>${esc(l.name)}, art. ${esc(a.k)}</b>${n?`<div class="note">${n.tag?'['+esc(n.tag)+'] ':''}${esc(n.t)}</div>`:''}${hl?'<div class="mu">com marca-texto</div>':''}</button>`}}
+ const el=$('#fav');if(el)el.innerHTML=h||'<p class="mu">Toque num trecho de uma lei para marcar ou anotar.</p>'}
+async function openLaw(id,art){open_('<p>Abrindo…</p>');await getLaw(id);close_();view='law';cur=id;drawLaw();
+ const el=art&&document.getElementById('a_'+art);el?el.scrollIntoView():scrollTo(0,0);visit(id,art||texts[id][0].id)}
+function visit(id,art){meta.recent=[{id,art},...meta.recent.filter(r=>r.id!==id)].slice(0,4);save('meta',meta)}
+function drawLaw(){const k=marks[cur];$('#m').innerHTML=`<div class="top"><button data-a="tab" data-v="home" aria-label="Voltar">←</button><b>${esc(lawName(cur))}</b><button data-a="index">Índice</button><button data-a="dellaw" aria-label="Excluir lei">🗑️</button></div>`+
+ texts[cur].map(a=>`<div class="art" id="a_${esc(a.id)}">${a.p.map(([i,t])=>`<div class="par ${HEAD.test(t)?'h':''} ${k.hl[i]?'c'+k.hl[i]:''}" data-a="par" data-i="${i}" data-art="${esc(a.id)}">${esc(t)}</div>`).join('')}${k.fav[a.id]?'<div class="mu">⭐ favorito</div>':''}${k.note[a.id]?`<div class="note">${k.note[a.id].tag?'['+esc(k.note[a.id].tag)+'] ':''}${esc(k.note[a.id].t)}</div>`:''}</div>`).join('')}
+function redraw(){const y=scrollY;drawLaw();scrollTo(0,y)}
+let sel=null;
+const artText=(id,art)=>texts[id].find(a=>a.id===art).p.map(x=>x[1]).join('\n').slice(0,9000);
+
+/* IA */
+async function ai(input,el,json){const key=localStorage.getItem('mv_key');
+ if(!key){el.textContent='Falta a chave da IA. Vá em Início e toque em "Chave da IA e backup".';return null}
+ el.textContent='Pensando…';const msgs=typeof input==='string'?[{role:'user',content:input}]:input;
+ try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+  body:JSON.stringify({contents:msgs.map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.content}]})),...(json&&{generationConfig:{responseMimeType:'application/json'}})})});
+  if(!r.ok){el.textContent=r.status===429?'Limite gratuito atingido. Tente mais tarde.':r.status===400||r.status===403?'A chave foi recusada. Confira em "Chave da IA e backup".':'A IA não respondeu (erro '+r.status+').';return null}
+  const d=await r.json(),text=(d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!text)throw 0;
+  if(json)return JSON.parse(text);el.textContent=text;return text}
+ catch(e){el.textContent='Não consegui responder. Verifique a internet e tente de novo.';return null}}
+let quiz=null;
+async function makeQuiz(id,art,el){await getLaw(id);const arts=texts[id].filter(a=>a.k!=='Início');if(!arts.length)return el.textContent='Essa lei não tem artigos identificados.';
+ const a=art?arts.find(x=>x.k.toUpperCase()===art.toUpperCase()):arts[Math.random()*arts.length|0];if(!a)return el.textContent='Artigo não encontrado.';
+ const q=await ai(`Crie 1 questão de múltipla escolha, em português, no estilo de concurso para cartório, usando SOMENTE o texto abaixo. Responda apenas JSON: {"q":"enunciado","o":["4 alternativas"],"c":indice_da_correta_de_0_a_3,"why":"explicação curta citando o texto"}.\n\n${lawName(id)}\n${artText(id,a.id)}`,el,true);
+ if(!q)return;if(!Array.isArray(q.o)||!q.o[q.c])return el.textContent='A questão veio com defeito. Gere outra.';
+ quiz={...q,ref:lawName(id)+', art. '+a.k,id,art:a.id};el.innerHTML=`<h2>${esc(quiz.ref)}</h2><p>${esc(q.q)}</p>${q.o.map((o,i)=>`<button class="opt" data-a="opt" data-i="${i}">${esc(o)}</button>`).join('')}<div id="fb"></div>`}
+function addErr(ref,q,why){errs.list.unshift({id:uid(),ref,q,why,step:0,due:today()+DAY});save('errors',errs)}
+function review(){const e=due()[0];if(!e){close_();return render()}open_(`<b>${esc(e.ref)}</b><p>${esc(e.q)}</p><button data-a="show">Ver resposta</button><div id="rv" hidden><div class="note">${esc(e.why)}</div><div class="row"><button class="p" data-a="hit" data-id="${e.id}">Lembrei</button><button data-a="miss" data-id="${e.id}">Errei de novo</button></div></div> <button data-a="close">Fechar</button>`)}
+
+const A={
+ config:()=>open_(`<h2>Chave da IA (Gemini)</h2><p class="mu">Crie em aistudio.google.com. Ela fica só neste aparelho. No plano gratuito, o Google pode usar o que você digita: não coloque dados de clientes.</p><input id="key" type="password" placeholder="${localStorage.getItem('mv_key')?'Chave salva. Cole outra para trocar':'Cole a chave aqui'}"><button class="p" data-a="savekey">Salvar chave</button> <button data-a="delkey">Remover chave</button><h2>Backup</h2><p class="mu">Os dados ficam só no iPad. Faça backup de vez em quando.</p><div class="row"><button data-a="backup">Salvar backup</button><button data-a="restore">Restaurar backup</button><button data-a="close">Fechar</button></div><input id="bk" type="file" accept=".json" hidden>`),
+ savekey:()=>{const k=$('#key').value.trim();if(!k)return;localStorage.setItem('mv_key',k);warn('Chave salva.')},
+ delkey:()=>{localStorage.removeItem('mv_key');warn('Chave removida.')},
+ backup:async()=>{const keys=await tx('readonly',o=>o.getAllKeys()),all={};for(const k of keys)all[k]=await load(k);
+  const f=new File([JSON.stringify({meuvade:1,all})],'meu-vade-backup.json',{type:'application/json'});
+  if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()},
+ restore:()=>{const i=$('#bk');i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!d.meuvade)throw 0;for(const k in d.all)await save(k,d.all[k]);location.reload()}catch(e){warn('Esse arquivo não é um backup válido.')}};i.click()},
+ tab:d=>go(d.v),close:close_,law:d=>openLaw(d.id,d.art),
+ add:()=>open_(`<h2>Adicionar lei</h2><input id="ln" placeholder="Nome, ex.: Lei 6.015/73"><select id="lc"><option>Legislação federal</option><option>Legislação estadual</option><option>Provimentos</option><option>Outros</option></select><div class="row"><button class="p" data-a="pick">Escolher PDF</button><button data-a="close">Cancelar</button></div><p class="mu">Ou cole o texto:</p><textarea id="lt" rows="5"></textarea><button data-a="paste">Salvar texto colado</button>`),
+ pick:()=>$('#file').click(),
+ paste:()=>addLaw($('#ln').value.trim()||'Lei sem nome',$('#lc').value,$('#lt').value),
+ index:()=>open_(`<div class="row"><b>Índice</b><input id="go" placeholder="Número do artigo"><button data-a="goto">Ir</button><button data-a="close">Fechar</button></div><div class="nums">${texts[cur].filter(a=>a.k!=='Início').map(a=>`<button data-a="jump" data-art="${esc(a.id)}">${esc(a.k)}</button>`).join('')}</div>`),
+ goto:()=>{const v=$('#go').value.trim().toUpperCase(),a=texts[cur].find(x=>x.k===v);if(a)A.jump({art:a.id})},
+ jump:d=>{close_();document.getElementById('a_'+d.art).scrollIntoView();visit(cur,d.art)},
+ par:(d,el)=>{if(String(getSelection()))return;close_();el.classList.add('sel');sel={i:+d.i,art:d.art};const n=marks[cur].note[d.art];
+  open_(`<div class="row"><b>Art. ${esc(d.art.split('~')[0])}</b><button data-a="hl" data-c="1" class="c1">Amarelo</button><button data-a="hl" data-c="2" class="c2">Verde</button><button data-a="hl" data-c="3" class="c3">Rosa</button><button data-a="hl" data-c="0">Limpar</button><button data-a="close">✕</button></div><div class="row"><button data-a="fav">⭐ Favorito</button><button data-a="explain">✨ Explicar</button><button data-a="artquiz">🎓 Questão</button></div><input id="tg" placeholder="Etiqueta (opcional)" value="${esc(n?.tag)}"><textarea id="nt" rows="2" placeholder="Anotação">${esc(n?.t)}</textarea><button data-a="note">Salvar anotação</button><div id="ex" class="ans"></div>`)},
+ hl:d=>{const h=marks[cur].hl;+d.c?h[sel.i]=+d.c:delete h[sel.i];save('m_'+cur,marks[cur]);close_();redraw()},
+ fav:()=>{const f=marks[cur].fav;f[sel.art]?delete f[sel.art]:f[sel.art]=1;save('m_'+cur,marks[cur]);close_();redraw()},
+ note:()=>{const n=marks[cur].note,t=$('#nt').value.trim(),tag=$('#tg').value.trim();t||tag?n[sel.art]={t,tag}:delete n[sel.art];save('m_'+cur,marks[cur]);close_();redraw()},
+ explain:()=>ai(`Explique em português simples, curto, sem markdown, com um exemplo de cartório. Use o texto abaixo e não invente prazos nem artigos.\n\n${lawName(cur)}\n${artText(cur,sel.art)}`,$('#ex')),
+ artquiz:async()=>{const id=cur,k=sel.art.split('~')[0];go('quiz');$('#ql').value=id;$('#qa').value=k;makeQuiz(id,k,$('#qz'))},
+ quiz:()=>makeQuiz($('#ql').value,$('#qa').value.trim(),$('#qz')),
+ opt:d=>{if(!quiz||quiz.done)return;quiz.done=1;const i=+d.i,b=[...document.querySelectorAll('.opt')];b[quiz.c].classList.add('ok');if(i!==quiz.c){b[i].classList.add('no');addErr(quiz.ref,quiz.q,'Resposta: '+quiz.o[quiz.c]+'. '+quiz.why)}
+  $('#fb').innerHTML=`<p><b>${i===quiz.c?'Acertou.':'Errou. Foi para o caderno de erros.'}</b> ${esc(quiz.why)}</p><button data-a="quiz">Outra questão</button>`},
+ find:async()=>{const q=$('#q').value.trim().toLowerCase(),r=$('#res');if(!q)return;r.textContent='Buscando…';const norm=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),n=norm(q),num=/^\d+(-[a-z])?$/.test(n);let h='',c=0;
+  for(const l of meta.laws){await getLaw(l.id);for(const a of texts[l.id]){const t=a.p.map(x=>x[1]).join(' ');if((num?a.k.toLowerCase()===n:norm(t).includes(n))&&c++<60){const at=Math.max(0,norm(t).indexOf(n)-60);h+=`<button class="card" data-a="law" data-id="${l.id}" data-art="${esc(a.id)}"><b>${esc(l.name)}, art. ${esc(a.k)}</b><div class="mu">${esc(t.slice(at,at+180))}…</div></button>`}}}
+  r.innerHTML=h||'<p>Nada encontrado nas leis importadas.</p>'},
+ ask:async()=>{const t=$('#ask').value.trim();if(!t)return;$('#ask').value='';chat.push({role:'user',content:t});const live=$('#live');live.className='card ans';
+  const sys='Você é um assistente de estudos para concursos de cartório no Brasil. Responda curto, em português, sem markdown. Diga quando não tiver certeza e peça para conferir o texto oficial.';
+  const r=await ai([{role:'user',content:sys},{role:'assistant',content:'Certo.'},...chat.slice(-8)],live);if(r){chat.push({role:'assistant',content:r});if(view==='ai')render()}else chat.pop()},
+ newerr:()=>open_(`<h2>Anotar erro</h2><input id="er" placeholder="Origem: banca, ano, assunto"><textarea id="eq" rows="2" placeholder="Por que errei"></textarea><textarea id="ew" rows="2" placeholder="Regra certa, com artigo"></textarea><button class="p" data-a="saveerr">Salvar</button> <button data-a="close">Cancelar</button>`),
+ saveerr:()=>{if(!$('#er').value.trim())return;addErr($('#er').value,$('#eq').value,$('#ew').value);close_();render()},
+ delerr:(d,el)=>{if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Toque de novo para apagar';return}errs.list=errs.list.filter(e=>e.id!==d.id);save('errors',errs);render()},
+ dellaw:()=>open_(`<p>Excluir <b>${esc(lawName(cur))}</b> da sua lista?</p><button data-a="dodel">Excluir</button> <button data-a="close">Cancelar</button>`),
+ dodel:()=>{meta.laws=meta.laws.filter(l=>l.id!==cur);meta.recent=meta.recent.filter(r=>r.id!==cur);save('meta',meta);go('home')},
+ review,show:()=>$('#rv').hidden=false,
+ hit:d=>{const e=errs.list.find(x=>x.id===d.id);e.step++;e.due=e.step>=3?null:today()+DAY*[1,3,7][e.step];save('errors',errs);review()},
+ miss:d=>{const e=errs.list.find(x=>x.id===d.id);e.step=0;e.due=today()+DAY;save('errors',errs);review()}
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)A[el.dataset.a](el.dataset,el)});
+$('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const name=$('#ln')?.value.trim()||f.name.replace(/\.\w+$/,''),cat=$('#lc')?.value||'Outros';
+ try{await addLaw(name,cat,await readFile(f))}catch(x){warn('Não consegui ler o arquivo. Tente colar o texto.')}});
+(async()=>{try{idb=await openDB();meta=await load('meta',meta);errs=await load('errors',errs)}catch(e){$('#m').textContent='Não consegui abrir os dados neste navegador.';return}render();
+ navigator.storage?.persist?.();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+</script></body></html>
