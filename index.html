@@ -110,12 +110,15 @@ const artText=(id,art)=>texts[id].find(a=>a.id===art).p.map(x=>x[1]).join('\n').
 async function ai(input,el,json){const key=localStorage.getItem('mv_key');
  if(!key){el.textContent='Falta a chave da IA. Vá em Início e toque em "Chave da IA e backup".';return null}
  el.textContent='Pensando…';const msgs=typeof input==='string'?[{role:'user',content:input}]:input;
- try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
-  body:JSON.stringify({contents:msgs.map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.content}]})),...(json&&{generationConfig:{responseMimeType:'application/json'}})})});
-  if(!r.ok){el.textContent=r.status===429?'Limite gratuito atingido. Tente mais tarde.':r.status===400||r.status===403?'A chave foi recusada. Confira em "Chave da IA e backup".':'A IA não respondeu (erro '+r.status+').';return null}
-  const d=await r.json(),text=(d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!text)throw 0;
-  if(json)return JSON.parse(text);el.textContent=text;return text}
- catch(e){el.textContent='Não consegui responder. Verifique a internet e tente de novo.';return null}}
+ const body=JSON.stringify({contents:msgs.map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.content}]})),...(json&&{generationConfig:{responseMimeType:'application/json'}})});
+ let why='';for(const model of ['gemini-flash-latest','gemini-3.5-flash-lite']){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),30000);
+  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},body});
+   const d=await r.json();if(!r.ok){why='erro '+r.status+': '+(d.error?.message||'').slice(0,200);if(r.status===400||r.status===401||r.status===403)break;continue}
+   const text=(d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!text){why='resposta vazia';continue}
+   if(json)return JSON.parse(text);el.textContent=text;return text}
+  catch(e){why=e.name==='AbortError'?'demorou mais de 30 segundos':'falha de conexão ('+e.message+')'}finally{clearTimeout(timer)}
+  el.textContent='Tentando um modelo mais rápido…'}
+ el.textContent='Não consegui responder: '+why;return null}
 let quiz=null;
 async function makeQuiz(id,art,el){await getLaw(id);const arts=texts[id].filter(a=>a.k!=='Início');if(!arts.length)return el.textContent='Essa lei não tem artigos identificados.';
  const a=art?arts.find(x=>x.k.toUpperCase()===art.toUpperCase()):arts[Math.random()*arts.length|0];if(!a)return el.textContent='Artigo não encontrado.';
@@ -156,7 +159,7 @@ const A={
   r.innerHTML=h||'<p>Nada encontrado nas leis importadas.</p>'},
  ask:async()=>{const t=$('#ask').value.trim();if(!t)return;$('#ask').value='';chat.push({role:'user',content:t});const live=$('#live');live.className='card ans';
   const sys='Você é um assistente de estudos para concursos de cartório no Brasil. Responda curto, em português, sem markdown. Diga quando não tiver certeza e peça para conferir o texto oficial.';
-  const r=await ai([{role:'user',content:sys},{role:'assistant',content:'Certo.'},...chat.slice(-8)],live);if(r){chat.push({role:'assistant',content:r});if(view==='ai')render()}else chat.pop()},
+  const r=await ai([{role:'user',content:sys},{role:'assistant',content:'Certo.'},...chat.slice(-8)],live);if(r){chat.push({role:'assistant',content:r});if(view==='ai')render()}else{chat.pop();$('#ask').value=t}},
  newerr:()=>open_(`<h2>Anotar erro</h2><input id="er" placeholder="Origem: banca, ano, assunto"><textarea id="eq" rows="2" placeholder="Por que errei"></textarea><textarea id="ew" rows="2" placeholder="Regra certa, com artigo"></textarea><button class="p" data-a="saveerr">Salvar</button> <button data-a="close">Cancelar</button>`),
  saveerr:()=>{if(!$('#er').value.trim())return;addErr($('#er').value,$('#eq').value,$('#ew').value);close_();render()},
  delerr:(d,el)=>{if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Toque de novo para apagar';return}errs.list=errs.list.filter(e=>e.id!==d.id);save('errors',errs);render()},
