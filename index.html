@@ -41,6 +41,27 @@ svg.ink{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;p
 #penbar[hidden]{display:none}#penbar button{pointer-events:auto;font-size:14px;padding:7px 11px;box-shadow:0 2px 8px #0003}
 body.pen .art{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 main{padding-bottom:170px}
+
+:root{--bg:#f7f9fb;--card:#fff;--tx:#1f2937;--mu:#6b7280;--ac:#0e7490;--ac2:#e0f2f7;--ln:#e5e9ef}
+@media(prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#1a212b;--tx:#e8edf3;--mu:#94a0b0;--ac:#22d3ee;--ac2:#12333d;--ln:#2a3441}}
+main{max-width:980px}
+.hd{display:flex;justify-content:space-between;align-items:center;margin:0 0 14px}
+.logo{display:flex;align-items:center;gap:8px;font-size:24px;font-weight:800}.logo em{font-style:normal;color:var(--ac)}
+.logo i{font-style:normal;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#0e7490,#1e3a8a)}
+.hero{display:flex;flex-direction:column;justify-content:flex-end;width:100%;text-align:left;min-height:150px;border:0;border-radius:18px;padding:18px;color:#fff;background:linear-gradient(120deg,#0f766e,#1e3a8a)}
+.hero b{font-size:22px}.hero small,.hero span{opacity:.85}
+.scroll{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.rec{flex:0 0 240px;text-align:left;border-left:4px solid var(--ac)}.rec b{display:block;color:var(--ac)}.rec span{font-size:13px;color:var(--mu)}
+.pills{display:flex;gap:8px;overflow-x:auto;margin:18px 0 12px}.pills button{border-radius:99px;white-space:nowrap;font-size:14px;padding:7px 14px}.pills .on{background:var(--ac);border-color:var(--ac);color:var(--bg);font-weight:700}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.cat{display:flex;align-items:center;gap:10px;text-align:left;border-radius:14px;padding:12px;font-size:14px;font-weight:600}.cat span{flex:1}.cat.on{border-color:var(--ac);background:var(--ac2)}.cat small{color:var(--mu)}
+.cat i{font-style:normal;width:32px;height:32px;flex:none;border-radius:8px;display:grid;place-items:center;background:hsl(var(--h) 75% 90%);color:hsl(var(--h) 70% 32%)}
+.cta{display:block;width:100%;margin:18px 0;padding:16px;border:0;border-radius:14px;color:#fff;font-weight:700;background:linear-gradient(90deg,#0f766e,#1e3a8a)}
+nav{background:#0b1220;border:0}nav button{background:none;color:#94a3b8;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px}
+nav button.on{background:none;color:#fff}nav svg{width:46px;height:28px;padding:3px 12px;border-radius:99px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}nav button.on svg{background:var(--ac);color:var(--bg)}
+body[data-view=law] .art{font-size:17px}
+.sheet.side{left:auto;top:0;width:min(420px,92vw);max-height:none;border-radius:0;border-top:0;border-left:1px solid var(--ln);padding-top:calc(16px + env(safe-area-inset-top))}
+.pt{flex:1;color:var(--ac)}.ih{font-weight:700;color:var(--ac);margin:16px 0 2px}.is{font-size:13px;color:var(--mu)}.side .nums{margin:8px 0}
 </style></head><body>
 <main id="m"><p class="mu">Carregando…</p></main>
 <div id="s" class="sheet" hidden><div id="sb"></div></div>
@@ -147,7 +168,7 @@ const A={
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()},
  restore:()=>{const i=$('#bk');i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!d.meuvade)throw 0;for(const k in d.all)await save(k,d.all[k]);location.reload()}catch(e){warn('Esse arquivo não é um backup válido.')}};i.click()},
  tab:d=>go(d.v),close:close_,law:d=>openLaw(d.id,d.art),
- add:()=>open_(`<h2>Adicionar lei</h2><input id="ln" placeholder="Nome, ex.: Lei 6.015/73"><select id="lc"><option>Legislação federal</option><option>Legislação estadual</option><option>Provimentos</option><option>Outros</option></select><div class="row"><button class="p" data-a="pick">Escolher PDF</button><button data-a="close">Cancelar</button></div><p class="mu">Ou cole o texto:</p><textarea id="lt" rows="5"></textarea><button data-a="paste">Salvar texto colado</button>`),
+ add:()=>open_(`<h2>Adicionar lei</h2><input id="ln" placeholder="Nome, ex.: Lei 6.015/73"><select id="lc"><option>Legislação federal</option><option>Legislação estadual</option><option>Provimentos</option><option>Código de Normas</option><option>Súmulas e enunciados</option><option>Outros</option></select><div class="row"><button class="p" data-a="pick">Escolher PDF</button><button data-a="close">Cancelar</button></div><p class="mu">Ou cole o texto:</p><textarea id="lt" rows="5"></textarea><button data-a="paste">Salvar texto colado</button>`),
  pick:()=>$('#file').click(),
  paste:()=>addLaw($('#ln').value.trim()||'Lei sem nome',$('#lc').value,$('#lt').value),
  index:()=>open_(`<div class="row"><b>Índice</b><input id="go" placeholder="Número do artigo"><button data-a="goto">Ir</button><button data-a="close">Fechar</button></div><div class="nums">${texts[cur].filter(a=>a.k!=='Início').map(a=>`<button data-a="jump" data-art="${esc(a.id)}">${esc(a.k)}</button>`).join('')}</div>`),
@@ -262,6 +283,60 @@ function pageFolders(){const dc=cards.list.filter(c=>c.due!==null&&c.due<=today(
  $('#m').querySelector('h1').insertAdjacentHTML('afterend',`<h2>Minhas pastas</h2><div class="grid">${pastas.list.map(p=>`<button class="card" data-a="openFolder" data-id="${p.id}">📁 <b>${esc(p.name)}</b><div class="mu">${p.items.length} artigos</div></button>`).join('')||'<p class="mu">Toque num artigo e use "Pôr na pasta".</p>'}</div>
  <h2>Flashcards (${cards.list.length})</h2><button class="p" data-a="study">Revisar ${dc} de hoje</button>${cards.list.map(c=>`<div class="row"><div class="card" style="flex:1;margin:0">${esc(c.f)}</div><button data-a="delCard" data-id="${c.id}">✕</button></div>`).join('')}`);
  document.querySelectorAll('[data-a=delerr]').forEach(b=>{const e=errs.list.find(x=>x.id===b.dataset.id);if(e?.law&&meta.laws.some(l=>l.id===e.law))b.insertAdjacentHTML('beforebegin',`<button data-a="law" data-id="${e.law}" data-art="${esc(e.art)}">📖 Rever artigo</button> `)})}
+/* visual novo */
+const IC={home:'<path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/>',quiz:'<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',ai:'<path d="M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5M16.500 18.500h5"/>',folders:'<path d="M3 6h6l2 2h10v11H3z"/>'};
+TABS.forEach(t=>t[1]=`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[t[0]]}</svg><span>${t[1].split(' ').slice(1).join(' ')}</span>`);
+const CATS=['Legislação federal','Legislação estadual','Provimentos','Código de Normas','Súmulas e enunciados','Outros'];
+const HUE=[18,215,265,165,340,45];let cat=null;
+function pageHome(){const n=due().length,fc=cards.list.filter(c=>c.due!==null&&c.due<=today()).length;
+ const tile=l=>`<button class="card law" data-a="law" data-id="${l.id}"><b>${esc(l.name)}</b><div class="mu">${l.arts} artigos</div></button>`;
+ const extra=[...new Set(meta.laws.map(l=>l.cat))].filter(c=>!CATS.includes(c));
+ $('#m').innerHTML=`<header class="hd"><div class="logo"><i>V</i>Meu <em>Vade</em></div><button data-a="config" aria-label="Ajustes">⚙️</button></header>
+ <button class="hero" data-a="${n?'review':'tab'}" data-v="folders"><small>Revisão de hoje</small><b>${n} erro(s) e ${fc} flashcard(s)</b><span>${n+fc?'Toque para revisar':'Tudo em dia'} ›</span></button>
+ ${meta.recent.length?`<h2>Últimos acessos</h2><div class="scroll">${meta.recent.map(r=>`<button class="rec" data-a="law" data-id="${r.id}" data-art="${esc(r.art)}"><b>${esc(lawName(r.id))}</b><span>Art. ${esc(r.art)}</span></button>`).join('')}</div>`:''}
+ <div class="pills"><button class="on">📖 Vade Mecum</button><button data-a="tab" data-v="quiz">🎓 Questões</button><button data-a="tab" data-v="folders">🃏 Flashcards</button></div>
+ <div class="cats">${CATS.concat(extra).map((c,i)=>`<button class="cat ${cat===c?'on':''}" data-a="cat" data-c="${esc(c)}"><i style="--h:${HUE[i%6]}">${esc(c[0])}</i><span>${esc(c)}</span><small>${meta.laws.filter(l=>l.cat===c).length||''}</small></button>`).join('')}</div>
+ ${cat?`<h2>${esc(cat)}</h2><div class="grid">${meta.laws.filter(l=>l.cat===cat).map(tile).join('')||'<p class="mu">Nada aqui ainda. Toque em "Adicionar lei".</p>'}</div>`:''}
+ <button class="cta" data-a="add">＋ Adicionar lei</button>`}
+const uRender=render;render=function(){uRender();if(view==='home')pageHome();document.body.dataset.view=view};
+const uDraw=drawLaw;drawLaw=function(){uDraw();document.body.dataset.view='law'};
+const uClose=close_;close_=function(){$('#s').classList.remove('side');uClose()};
+const uOpen=open_;open_=function(h){$('#s').classList.remove('side');uOpen(h)};
+let itab='idx';
+function panel(){const k=marks[cur],arts=texts[cur].filter(a=>a.k!=='Início'),btn=a=>`<button data-a="jump" data-art="${esc(a.id)}">${esc(a.k)}</button>`;let body='';
+ if(itab==='idx'){let open=false,heads=[];for(const a of texts[cur]){if(a.k!=='Início'){if(heads.length){if(open)body+='</div>';body+=heads.join('')+'<div class="nums">';open=true;heads=[]}else if(!open){body+='<div class="nums">';open=true}body+=btn(a)}
+   let sub=false;for(const [,t] of a.p){if(HEAD.test(t)){heads.push(`<div class="ih">${esc(t)}</div>`);sub=true}else{if(sub&&t.length<90&&!/^(Art|§|[IVXL]+\b|[a-z]\))/.test(t))heads.push(`<div class="is">${esc(t)}</div>`);sub=false}}}if(open)body+='</div>'}
+ else{const l=arts.map(a=>{const t=itab==='hl'?a.p.filter(([i])=>k.hl[i]).map(([i,x])=>`<div class="c${k.hl[i]}">${esc(x.slice(0,140))}</div>`).join(''):itab==='note'?(k.note[a.id]?`<div class="note">${esc(k.note[a.id].t)}</div>`:'')+((k.blk||{})[a.id]||[]).map(b=>`<div class="note">${b.tag?'['+esc(b.tag)+'] ':''}${esc(b.t)}</div>`).join(''):(k.fav[a.id]?'<div class="mu">⭐ favorito</div>':'');return t?`<button class="card" data-a="jump" data-art="${esc(a.id)}"><b>Art. ${esc(a.k)}</b>${t}</button>`:''}).join('');body=l||'<p class="mu">Nada por aqui ainda.</p>'}
+ open_(`<div class="row"><b class="pt">${esc(lawName(cur))}</b><button data-a="close" aria-label="Fechar">✕</button></div><div class="pills">${[['idx','Índice'],['hl','Marcações'],['note','Anotações'],['fav','Favoritos']].map(([v,t])=>`<button class="${itab===v?'on':''}" data-a="itab" data-t="${v}">${t}</button>`).join('')}</div><div class="row"><input id="go" placeholder="Número do artigo"><button data-a="goto">Ir</button></div>${body}`);
+ $('#s').classList.add('side')}
+Object.assign(A,{cat:d=>{cat=cat===d.c?null:d.c;const y=scrollY;render();scrollTo(0,y)},index:panel,itab:d=>{itab=d.t;panel()}});
+/* IA: modelo leve primeiro, resposta aparece enquanto é escrita */
+ai=async function(input,el,json){const key=localStorage.getItem('mv_key');
+ if(!key){el.textContent='Falta a chave da IA. Toque em ⚙️ no Início.';return null}
+ el.textContent='Pensando…';const msgs=typeof input==='string'?[{role:'user',content:input}]:input;
+ const body=JSON.stringify({contents:msgs.map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.content}]})),...(json&&{generationConfig:{responseMimeType:'application/json'}})});
+ let why='';for(const model of ['gemini-3.5-flash-lite','gemini-flash-latest']){const ac=new AbortController();let timer,text='',buf='';const wait=()=>{clearTimeout(timer);timer=setTimeout(()=>ac.abort(),25000)};wait();
+  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':streamGenerateContent?alt=sse',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},body});
+   if(!r.ok){const d=await r.json().catch(()=>({}));why='erro '+r.status+': '+(d.error?.message||'').slice(0,200);if(r.status===400||r.status===401||r.status===403)break;continue}
+   const rd=r.body.getReader(),dec=new TextDecoder();
+   for(;;){const {value,done}=await rd.read();buf+=done?'\n':dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();
+    for(const l of ls)if(l.startsWith('data:')){const d=JSON.parse(l.slice(5));text+=(d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('')}
+    wait();if(text&&!json)el.textContent=text;if(done)break}
+   if(!text){why='resposta vazia';continue}return json?JSON.parse(text):text}
+  catch(e){why=e.name==='AbortError'?'demorou demais':'falha na resposta ('+e.message+')'}finally{clearTimeout(timer)}
+  el.textContent='Tentando outro modelo…'}
+ el.textContent='Não consegui responder: '+why;return null};
+/* a IA consulta as leis importadas antes de responder */
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const STOP=new Set('para como qual quais quando onde sobre entre esta este essa esse isso pode deve explique explica artigo lei uma nos das dos que com por sem ser sao'.split(' '));
+async function findArts(q){const words=[...new Set(norm(q).match(/[a-z]{3,}/g)||[])].filter(w=>!STOP.has(w)).map(w=>w.length>6?w.slice(0,-3):w),num=norm(q).match(/\bart(?:igo)?\.?\s*(\d+(?:-[a-z])?)/)?.[1],found=[];
+ for(const l of meta.laws){await getLaw(l.id);for(const a of texts[l.id]||[]){if(a.k==='Início')continue;const t=a.p.map(x=>x[1]).join('\n'),n=norm(t);
+   let s=words.reduce((v,w)=>v+(n.includes(w)?1+Math.min(3,n.split(w).length-1)/10:0),0);if(num&&norm(a.k)===num)s+=10;if(s>=1)found.push({s,t:`[${l.name}, art. ${a.k}]\n${t.slice(0,2000)}`})}}
+ return found.sort((a,b)=>b.s-a.s).slice(0,5).map(x=>x.t).join('\n\n')}
+A.ask=async()=>{const t=$('#ask').value.trim();if(!t)return;$('#ask').value='';chat.push({role:'user',content:t});const live=$('#live');live.className='card ans';live.textContent='Consultando as leis…';
+ const ctx=await findArts(t).catch(()=>'');
+ const sys='Você auxilia um estudante de concursos de cartório no Brasil. Responda direto, em português, sem markdown, em no máximo 6 linhas. Priorize os TRECHOS abaixo e cite lei e artigo usados. Se a resposta não estiver nos trechos, comece com "Fora das leis importadas:" e responda com cautela. Nunca invente número de artigo ou prazo; se não tiver certeza, diga.\n\nTRECHOS:\n'+(ctx||'(nenhum encontrado)');
+ const r=await ai([{role:'user',content:sys},{role:'assistant',content:'Certo.'},...chat.slice(-5)],live);if(r){chat.push({role:'assistant',content:r});if(view==='ai')render()}else{chat.pop();if($('#ask'))$('#ask').value=t}};
 (async()=>{try{idb=await openDB();meta=await load('meta',meta);errs=await load('errors',errs);pastas=await load('pastas',pastas);cards=await load('cards',cards)}catch(e){$('#m').textContent='Não consegui abrir os dados neste navegador.';return}render();
  navigator.storage?.persist?.();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
 </script></body></html>
