@@ -32,6 +32,15 @@ nav button{border:0;flex:1;max-width:130px;font-size:13px;padding:8px 2px}nav bu
 .nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:7px}.nums button{padding:8px 2px}
 .ans{white-space:pre-wrap}.opt{display:block;width:100%;text-align:left;margin:7px 0}.ok{border-color:#16a34a;background:#16a34a30}.no{border-color:#dc2626;background:#dc262630}
 #go{width:auto;flex:1;margin:0}
+.art{position:relative;width:min(700px,100%);margin-left:auto;margin-right:auto}
+svg.ink{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.blk{position:absolute;width:260px;background:var(--card);border:2px solid var(--ac);border-radius:12px;padding:6px;z-index:1;box-shadow:0 4px 14px #0003}
+.blk input,.blk textarea{margin:4px 0 0;padding:6px;font-size:16px}
+.grab{display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none;font-size:13px;color:var(--mu);user-select:none;-webkit-user-select:none}.grab button{padding:2px 8px}
+#penbar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));display:flex;gap:6px;justify-content:center;flex-wrap:wrap;z-index:4;pointer-events:none}
+#penbar[hidden]{display:none}#penbar button{pointer-events:auto;font-size:14px;padding:7px 11px;box-shadow:0 2px 8px #0003}
+body.pen .art{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+main{padding-bottom:170px}
 </style></head><body>
 <main id="m"><p class="mu">Carregando…</p></main>
 <div id="s" class="sheet" hidden><div id="sb"></div></div>
@@ -172,6 +181,87 @@ const A={
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)A[el.dataset.a](el.dataset,el)});
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const name=$('#ln')?.value.trim()||f.name.replace(/\.\w+$/,''),cat=$('#lc')?.value||'Outros';
  try{await addLaw(name,cat,await readFile(f))}catch(x){warn('Não consegui ler o arquivo. Tente colar o texto.')}});
-(async()=>{try{idb=await openDB();meta=await load('meta',meta);errs=await load('errors',errs)}catch(e){$('#m').textContent='Não consegui abrir os dados neste navegador.';return}render();
+/* caneta, blocos, pastas, flashcards */
+let pastas={list:[]},cards={list:[]},pen=false,tool='azul',qset=null;
+const PENS={preta:['currentColor',2,1],azul:['#2563eb',2,1],vermelha:['#dc2626',2,1],grifo:['#facc15',16,.35]};
+const M=()=>{const m=marks[cur];m.ink??={};m.blk??={};return m};
+const saveM=()=>save('m_'+cur,marks[cur]);
+const artEl=id=>document.getElementById('a_'+id);
+const NS='http://www.w3.org/2000/svg';
+function line(s){const p=document.createElementNS(NS,'polyline'),[c,w,o]=PENS[s.t]||PENS.azul;p.setAttribute('points',s.p.join(' '));p.style.cssText=`fill:none;stroke:${c};stroke-width:${w};opacity:${o};stroke-linecap:round;stroke-linejoin:round`;return p}
+function decorate(){const m=M();for(const a of texts[cur]){const el=artEl(a.id);if(!el)continue;
+ el.querySelectorAll('svg.ink,.blk').forEach(x=>x.remove());
+ const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ink');(m.ink[a.id]||[]).forEach(s=>svg.appendChild(line(s)));el.appendChild(svg);
+ for(const b of m.blk[a.id]||[]){const d=document.createElement('div');d.className='blk';d.style.left=b.x+'px';d.style.top=b.y+'px';d.dataset.id=b.id;d.dataset.art=a.id;
+  d.innerHTML=`<div class="grab">⠿ arraste<button data-a="delblk" aria-label="Apagar bloco">✕</button></div><input placeholder="Etiqueta" value="${esc(b.tag)}"><textarea rows="3" placeholder="Escreva aqui (dedo, teclado ou caneta)">${esc(b.t)}</textarea>`;el.appendChild(d)}}
+ bar()}
+function bar(){let t=$('#penbar');if(!t){t=document.createElement('div');t.id='penbar';document.body.appendChild(t)}
+ t.hidden=view!=='law';if(t.hidden)return;
+ t.innerHTML=`<button data-a="pen" class="${pen?'p':''}">✏️ Caneta</button>`+(pen?['preta','azul','vermelha','grifo','borracha'].map(x=>`<button data-a="tool" data-t="${x}" class="${tool===x?'p':''}">${x}</button>`).join('')+'<button data-a="undo">↶</button>':'');
+ document.body.classList.toggle('pen',pen)}
+const oDraw=drawLaw;drawLaw=function(){oDraw();decorate()};
+const oRender=render;render=function(){oRender();if(view==='folders')pageFolders();if(view!=='law'){pen=false;bar()}};
+const oGo=go;go=function(v){oGo(v);bar()};
+/* blocos */
+function newBlock(art){const m=M(),el=artEl(art);(m.blk[art]??=[]).push({id:uid(),x:Math.max(0,el.clientWidth-270),y:20,t:'',tag:''});saveM();decorate()}
+const findBlk=d=>M().blk[d.dataset.art].find(b=>b.id===d.dataset.id);
+document.addEventListener('change',e=>{const d=e.target.closest('.blk');if(!d)return;const b=findBlk(d);b.tag=d.querySelector('input').value;b.t=d.querySelector('textarea').value;saveM()});
+let drag=null,stroke=null,last=null;
+const xy=(e,el)=>{const r=el.getBoundingClientRect();return [Math.round((e.clientX-r.left)*10)/10,Math.round((e.clientY-r.top)*10)/10]};
+document.addEventListener('pointerdown',e=>{if(view!=='law')return;
+ const g=e.target.closest('.grab');if(g&&!e.target.closest('button')){const d=g.parentElement,b=findBlk(d);drag={d,b,x:e.clientX-b.x,y:e.clientY-b.y};e.preventDefault();return}
+ if(!pen||e.pointerType==='touch'||e.target.closest('.blk,#penbar,.sheet,.top,nav'))return;
+ const art=e.target.closest('.art');if(!art)return;e.preventDefault();const id=art.id.slice(2),m=M();
+ if(tool==='borracha'){stroke={art,id,erase:true};erase(e);return}
+ const s={t:tool,p:[xy(e,art).join(',')]};(m.ink[id]??=[]).push(s);const n=line(s);art.querySelector('svg.ink').appendChild(n);stroke={art,id,s,n};last={id,s}});
+function erase(e){const [x,y]=xy(e,stroke.art),l=M().ink[stroke.id]||[];const i=l.findIndex(s=>s.p.some(q=>{const [a,b]=q.split(',');return Math.hypot(a-x,b-y)<14}));if(i>-1){l.splice(i,1);const s=stroke.art.querySelector('svg.ink');s.textContent='';l.forEach(k=>s.appendChild(line(k)))}}
+document.addEventListener('pointermove',e=>{if(drag){drag.b.x=Math.max(0,e.clientX-drag.x);drag.b.y=Math.max(0,e.clientY-drag.y);drag.d.style.left=drag.b.x+'px';drag.d.style.top=drag.b.y+'px';return}
+ if(!stroke)return;if(stroke.erase)return erase(e);stroke.s.p.push(xy(e,stroke.art).join(','));stroke.n.setAttribute('points',stroke.s.p.join(' '))});
+const end=()=>{if(drag||stroke)saveM();drag=stroke=null};
+document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+/* no iPad: a caneta desenha, o dedo rola */
+const stylus=e=>{if(pen&&view==='law'&&e.target.closest('.art')&&!e.target.closest('.blk')&&[...e.changedTouches].some(t=>t.touchType==='stylus'))e.preventDefault()};
+document.addEventListener('touchstart',stylus,{passive:false});document.addEventListener('touchmove',stylus,{passive:false});
+/* folha do artigo */
+const oPar=A.par;A.par=function(d,el){if(pen)return;oPar(d,el);if(!sel)return;$('#ex').insertAdjacentHTML('beforebegin','<div class="row"><button data-a="block">▭ Bloco</button><button data-a="toFolder">📁 Pôr na pasta</button><button data-a="card">🃏 Flashcard</button></div>')};
+Object.assign(A,{
+ pen:()=>{pen=!pen;getSelection()?.removeAllRanges();close_();bar()},
+ tool:d=>{tool=d.t;bar()},
+ undo:()=>{if(!last)return;const l=M().ink[last.id]||[],i=l.indexOf(last.s);if(i>-1)l.splice(i,1);last=null;saveM();decorate()},
+ block:()=>{const a=sel.art;close_();newBlock(a)},
+ delblk:(d,el)=>{const b=el.closest('.blk');if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Apagar?';return}M().blk[b.dataset.art]=M().blk[b.dataset.art].filter(x=>x.id!==b.dataset.id);saveM();decorate()},
+ toFolder:()=>open_(`<h2>Pôr na pasta</h2>${pastas.list.map(p=>`<button class="card" data-a="addTo" data-id="${p.id}">📁 ${esc(p.name)}</button>`).join('')}<input id="fn" placeholder="Nome de uma pasta nova"><button class="p" data-a="newFolder">Criar e adicionar</button> <button data-a="close">Cancelar</button>`),
+ newFolder:()=>{const n=$('#fn').value.trim();if(!n)return;const p={id:uid(),name:n,items:[]};pastas.list.push(p);A.addTo({id:p.id})},
+ addTo:d=>{const p=pastas.list.find(x=>x.id===d.id);if(!p.items.some(i=>i.law===cur&&i.art===sel.art))p.items.push({law:cur,art:sel.art});save('pastas',pastas);warn('Artigo guardado em "'+p.name+'".')},
+ card:()=>open_(`<h2>Novo flashcard</h2><textarea id="cf" rows="2" placeholder="Frente (pergunta)"></textarea><textarea id="cb" rows="3" placeholder="Verso (resposta)"></textarea><button class="p" data-a="saveCard">Salvar</button> <button data-a="aiCard">✨ IA preencher</button> <button data-a="close">Cancelar</button><div id="ci" class="ans"></div>`),
+ aiCard:async()=>{const r=await ai(`Crie 1 flashcard de estudo usando SOMENTE o texto abaixo. Responda apenas JSON {"f":"pergunta","v":"resposta curta"}.\n\n${artText(cur,sel.art)}`,$('#ci'),true);if(r&&$('#cf')){$('#cf').value=r.f||'';$('#cb').value=r.v||'';$('#ci').textContent='Confira antes de salvar.'}},
+ saveCard:()=>{const f=$('#cf').value.trim(),v=$('#cb').value.trim();if(!f||!v)return;cards.list.push({id:uid(),f,v,law:cur,art:sel.art,step:0,due:today()});save('cards',cards);warn('Flashcard salvo. Revise em Pastas.')},
+ study:()=>{const c=cards.list.find(x=>x.due!==null&&x.due<=today());if(!c){close_();return render()}open_(`<p class="mu">${esc(lawName(c.law))}, art. ${esc(c.art.split('~')[0])}</p><h2>${esc(c.f)}</h2><button data-a="show">Virar</button><div id="rv" hidden><div class="note">${esc(c.v)}</div><div class="row"><button class="p" data-a="cardOk" data-id="${c.id}">Lembrei</button><button data-a="cardNo" data-id="${c.id}">Errei</button></div></div> <button data-a="close">Fechar</button>`)},
+ cardOk:d=>{const c=cards.list.find(x=>x.id===d.id);c.due=today()+DAY*([1,3,7][c.step]||15);c.step++;save('cards',cards);A.study()},
+ cardNo:d=>{const c=cards.list.find(x=>x.id===d.id);c.step=0;c.due=today()+DAY;save('cards',cards);A.study()},
+ delCard:(d,el)=>{if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Apagar?';return}cards.list=cards.list.filter(x=>x.id!==d.id);save('cards',cards);render()},
+ openFolder:async d=>{const p=pastas.list.find(x=>x.id===d.id);for(const i of p.items)if(meta.laws.some(l=>l.id===i.law))await getLaw(i.law);
+  $('#m').innerHTML=`<button data-a="tab" data-v="folders">← Pastas</button><h1>${esc(p.name)}</h1>${p.items.map((i,n)=>`<div class="row"><button class="card" style="flex:1" data-a="law" data-id="${i.law}" data-art="${esc(i.art)}">${esc(lawName(i.law))}, art. ${esc(i.art.split('~')[0])}</button><button data-a="rmItem" data-id="${p.id}" data-n="${n}">✕</button></div>`).join('')||'<p>Toque num artigo da lei e use "Pôr na pasta".</p>'}<div class="row"><button class="p" data-a="genSet" data-id="${p.id}">✨ Montar questões</button><button data-a="delFolder" data-id="${p.id}">Apagar pasta</button></div><div id="qz"></div>`},
+ rmItem:d=>{pastas.list.find(x=>x.id===d.id).items.splice(+d.n,1);save('pastas',pastas);A.openFolder(d)},
+ delFolder:(d,el)=>{if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Toque de novo para apagar';return}pastas.list=pastas.list.filter(x=>x.id!==d.id);save('pastas',pastas);render()},
+ genSet:async d=>{const p=pastas.list.find(x=>x.id===d.id),el=$('#qz'),items=p.items.filter(i=>texts[i.law]?.some(a=>a.id===i.art)).sort(()=>Math.random()-.5).slice(0,8);if(!items.length)return el.textContent='A pasta está vazia.';
+  const n=Math.min(10,Math.max(5,items.length)),txt=items.map((i,k)=>`[${k}] ${lawName(i.law)}\n${artText(i.law,i.art).slice(0,3000)}`).join('\n\n');
+  const r=await ai(`Crie ${n} questões de múltipla escolha, em português, estilo concurso de cartório, usando SOMENTE os textos abaixo. Responda apenas JSON: {"qs":[{"t":numero_do_texto,"q":"enunciado","o":["4 alternativas"],"c":indice_correto_0_a_3,"why":"explicação citando o artigo"}]}\n\n${txt}`,el,true);
+  if(!r||!el.isConnected)return;const qs=(r.qs||[]).filter(q=>Array.isArray(q.o)&&q.o[q.c]&&items[q.t]);if(!qs.length)return el.textContent='As questões vieram com defeito. Tente de novo.';
+  qset={qs:qs.map(q=>({...q,...items[q.t]})),i:0,ok:0};showQ()},
+ sopt:d=>{const q=qset.qs[qset.i];if(q.done)return;q.done=1;const i=+d.i,b=[...document.querySelectorAll('.opt')];b[q.c].classList.add('ok');
+  if(i===q.c)qset.ok++;else{b[i].classList.add('no');errArt(q.law,q.art,q.q,'Marquei: '+q.o[i]+'. Certa: '+q.o[q.c]+'. '+q.why)}
+  $('#fb').innerHTML=`<p><b>${i===q.c?'Acertou.':'Errou. Foi para o caderno de erros.'}</b> ${esc(q.why)}</p><button class="p" data-a="next">Continuar</button>`},
+ next:()=>{qset.i++;if(qset.i<qset.qs.length)return showQ();$('#qz').innerHTML=`<h2>Fim: ${qset.ok} de ${qset.qs.length}</h2>`},
+ opt:d=>{if(!quiz||quiz.done)return;quiz.done=1;const i=+d.i,b=[...document.querySelectorAll('.opt')];b[quiz.c].classList.add('ok');if(i!==quiz.c){b[i].classList.add('no');errArt(quiz.id,quiz.art,quiz.q,'Marquei: '+quiz.o[i]+'. Certa: '+quiz.o[quiz.c]+'. '+quiz.why)}
+  $('#fb').innerHTML=`<p><b>${i===quiz.c?'Acertou.':'Errou. Foi para o caderno de erros.'}</b> ${esc(quiz.why)}</p><button data-a="quiz">Outra questão</button>`}
+});
+function errArt(law,art,q,why){addErr(lawName(law)+', art. '+art.split('~')[0],q,why);Object.assign(errs.list[0],{law,art});save('errors',errs)}
+function showQ(){const q=qset.qs[qset.i];$('#qz').innerHTML=`<h2>${qset.i+1} de ${qset.qs.length}</h2><p>${esc(q.q)}</p>${q.o.map((o,i)=>`<button class="opt" data-a="sopt" data-i="${i}">${esc(o)}</button>`).join('')}<div id="fb"></div>`;$('#qz').scrollIntoView()}
+function pageFolders(){const dc=cards.list.filter(c=>c.due!==null&&c.due<=today()).length;
+ $('#m').querySelector('h1').insertAdjacentHTML('afterend',`<h2>Minhas pastas</h2><div class="grid">${pastas.list.map(p=>`<button class="card" data-a="openFolder" data-id="${p.id}">📁 <b>${esc(p.name)}</b><div class="mu">${p.items.length} artigos</div></button>`).join('')||'<p class="mu">Toque num artigo e use "Pôr na pasta".</p>'}</div>
+ <h2>Flashcards (${cards.list.length})</h2><button class="p" data-a="study">Revisar ${dc} de hoje</button>${cards.list.map(c=>`<div class="row"><div class="card" style="flex:1;margin:0">${esc(c.f)}</div><button data-a="delCard" data-id="${c.id}">✕</button></div>`).join('')}`);
+ document.querySelectorAll('[data-a=delerr]').forEach(b=>{const e=errs.list.find(x=>x.id===b.dataset.id);if(e?.law&&meta.laws.some(l=>l.id===e.law))b.insertAdjacentHTML('beforebegin',`<button data-a="law" data-id="${e.law}" data-art="${esc(e.art)}">📖 Rever artigo</button> `)})}
+(async()=>{try{idb=await openDB();meta=await load('meta',meta);errs=await load('errors',errs);pastas=await load('pastas',pastas);cards=await load('cards',cards)}catch(e){$('#m').textContent='Não consegui abrir os dados neste navegador.';return}render();
  navigator.storage?.persist?.();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
 </script></body></html>
