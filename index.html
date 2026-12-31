@@ -62,6 +62,8 @@ nav button.on{background:none;color:#fff}nav svg{width:46px;height:28px;padding:
 body[data-view=law] .art{font-size:17px}
 .sheet.side{left:auto;top:0;width:min(420px,92vw);max-height:none;border-radius:0;border-top:0;border-left:1px solid var(--ln);padding-top:calc(16px + env(safe-area-inset-top))}
 .pt{flex:1;color:var(--ac)}.ih{font-weight:700;color:var(--ac);margin:16px 0 2px}.is{font-size:13px;color:var(--mu)}.side .nums{margin:8px 0}
+body[data-view=law] .art{font-size:20px;line-height:1.65}
+body.pen{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;min-height:100vh}
 </style></head><body>
 <main id="m"><p class="mu">Carregando…</p></main>
 <div id="s" class="sheet" hidden><div id="sb"></div></div>
@@ -228,20 +230,21 @@ function newBlock(art){const m=M(),el=artEl(art);(m.blk[art]??=[]).push({id:uid(
 const findBlk=d=>M().blk[d.dataset.art].find(b=>b.id===d.dataset.id);
 document.addEventListener('change',e=>{const d=e.target.closest('.blk');if(!d)return;const b=findBlk(d);b.tag=d.querySelector('input').value;b.t=d.querySelector('textarea').value;saveM()});
 let drag=null,stroke=null,last=null;
+const nearArt=y=>{let best=null,d=1/0;for(const a of document.querySelectorAll('#m .art')){const r=a.getBoundingClientRect(),k=Math.max(r.top-y,y-r.bottom,0);if(k<d){d=k;best=a}}return best};
 const xy=(e,el)=>{const r=el.getBoundingClientRect();return [Math.round((e.clientX-r.left)*10)/10,Math.round((e.clientY-r.top)*10)/10]};
 document.addEventListener('pointerdown',e=>{if(view!=='law')return;
  const g=e.target.closest('.grab');if(g&&!e.target.closest('button')){const d=g.parentElement,b=findBlk(d);drag={d,b,x:e.clientX-b.x,y:e.clientY-b.y};e.preventDefault();return}
- if(!pen||e.pointerType==='touch'||e.target.closest('.blk,#penbar,.sheet,.top,nav'))return;
- const art=e.target.closest('.art');if(!art)return;e.preventDefault();const id=art.id.slice(2),m=M();
+ if(!pen||e.pointerType==='touch'||e.target.closest('.blk,.top,nav,.sheet,#penbar,button,input,textarea'))return;
+ const art=e.target.closest('.art')||nearArt(e.clientY);if(!art)return;e.preventDefault();const id=art.id.slice(2),m=M();
  if(tool==='borracha'){stroke={art,id,erase:true};erase(e);return}
  const s={t:tool,p:[xy(e,art).join(',')]};(m.ink[id]??=[]).push(s);const n=line(s);art.querySelector('svg.ink').appendChild(n);stroke={art,id,s,n};last={id,s}});
 function erase(e){const [x,y]=xy(e,stroke.art),l=M().ink[stroke.id]||[];const i=l.findIndex(s=>s.p.some(q=>{const [a,b]=q.split(',');return Math.hypot(a-x,b-y)<14}));if(i>-1){l.splice(i,1);const s=stroke.art.querySelector('svg.ink');s.textContent='';l.forEach(k=>s.appendChild(line(k)))}}
 document.addEventListener('pointermove',e=>{if(drag){drag.b.x=Math.max(0,e.clientX-drag.x);drag.b.y=Math.max(0,e.clientY-drag.y);drag.d.style.left=drag.b.x+'px';drag.d.style.top=drag.b.y+'px';return}
- if(!stroke)return;if(stroke.erase)return erase(e);stroke.s.p.push(xy(e,stroke.art).join(','));stroke.n.setAttribute('points',stroke.s.p.join(' '))});
+ if(!stroke)return;if(stroke.erase)return erase(e);for(const c of (e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]))stroke.s.p.push(xy(c,stroke.art).join(','));stroke.n.setAttribute('points',stroke.s.p.join(' '))});
 const end=()=>{if(drag||stroke)saveM();drag=stroke=null};
 document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
 /* no iPad: a caneta desenha, o dedo rola */
-const stylus=e=>{if(pen&&view==='law'&&e.target.closest('.art')&&!e.target.closest('.blk')&&[...e.changedTouches].some(t=>t.touchType==='stylus'))e.preventDefault()};
+const stylus=e=>{if(pen&&view==='law'&&!e.target.closest('.blk,.top,nav,.sheet,#penbar,button')&&[...e.changedTouches].some(t=>t.touchType==='stylus'))e.preventDefault()};
 document.addEventListener('touchstart',stylus,{passive:false});document.addEventListener('touchmove',stylus,{passive:false});
 /* folha do artigo */
 const oPar=A.par;A.par=function(d,el){if(pen)return;oPar(d,el);if(!sel)return;$('#ex').insertAdjacentHTML('beforebegin','<div class="row"><button data-a="block">▭ Bloco</button><button data-a="toFolder">📁 Pôr na pasta</button><button data-a="card">🃏 Flashcard</button></div>')};
